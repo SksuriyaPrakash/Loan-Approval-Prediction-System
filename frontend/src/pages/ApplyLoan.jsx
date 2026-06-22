@@ -18,12 +18,17 @@ export const ApplyLoan = () => {
     address: "",
     mobile: "",
     email: "",
+    panNumber: "", // Added
 
     // Step 2: Employment
     companyName: "",
     jobTitle: "",
     workExperience: "",
     monthlySalary: "",
+    education: "Graduate", // Added
+    selfEmployed: "No", // Added
+    cibilScore: "720", // Added default
+    noOfDependents: "0", // Added
 
     // Step 3: Loan Details
     loanType: "Personal Loan",
@@ -45,6 +50,10 @@ export const ApplyLoan = () => {
     marketRateSqft: "",
     totalPropertyValue: "",
     propertyDescription: "",
+    residentialAssetsValue: "0", // Added
+    commercialAssetsValue: "0", // Added
+    luxuryAssetsValue: "0", // Added
+    bankAssetValue: "0", // Added
   });
 
   // Step 5: Document Upload Files
@@ -58,10 +67,25 @@ export const ApplyLoan = () => {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
+    setFormData((prev) => {
+      const updated = {
+        ...prev,
+        [name]: type === "checkbox" ? checked : value,
+      };
+      
+      // Auto-sync collateral value to breakdown asset value to simplify user input
+      if (name === "estimatedValue") {
+        const val = value || "0";
+        if (updated.assetType === "Gold") {
+          updated.luxuryAssetsValue = val;
+        } else if (updated.assetType === "House") {
+          updated.residentialAssetsValue = val;
+        } else if (updated.assetType === "Land") {
+          updated.commercialAssetsValue = val;
+        }
+      }
+      return updated;
+    });
   };
 
   const handleFileChange = (e, key) => {
@@ -69,8 +93,8 @@ export const ApplyLoan = () => {
     if (selectedFile) {
       // Validate file extension
       const ext = selectedFile.name.split(".").pop().toLowerCase();
-      if (!["pdf", "png", "jpg", "jpeg"].includes(ext)) {
-        alert("Only PDF, PNG, and JPG files are allowed.");
+      if (ext !== "pdf") {
+        alert("Only PDF files are allowed.");
         e.target.value = null;
         return;
       }
@@ -99,17 +123,26 @@ export const ApplyLoan = () => {
   const validateStep = () => {
     setError("");
     if (step === 1) {
-      if (!formData.fullName || !formData.dob || !formData.address || !formData.mobile || !formData.email) {
-        setError("Please fill in all personal details.");
+      if (!formData.fullName || !formData.dob || !formData.address || !formData.mobile || !formData.email || !formData.panNumber) {
+        setError("Please fill in all personal details, including PAN Number.");
         return false;
       }
       if (!/^\d{10,15}$/.test(formData.mobile)) {
         setError("Please enter a valid mobile number.");
         return false;
       }
+      if (!/^[A-Za-z]{5}\d{4}[A-Za-z]{1}$/.test(formData.panNumber)) {
+        setError("Please enter a valid 10-character PAN number (e.g. ABCDE1234F).");
+        return false;
+      }
     } else if (step === 2) {
-      if (!formData.companyName || !formData.jobTitle || !formData.workExperience || !formData.monthlySalary) {
-        setError("Please fill in all employment details.");
+      if (!formData.companyName || !formData.jobTitle || !formData.workExperience || !formData.monthlySalary || !formData.cibilScore || !formData.noOfDependents) {
+        setError("Please fill in all profile and employment details.");
+        return false;
+      }
+      const cibil = parseInt(formData.cibilScore);
+      if (isNaN(cibil) || cibil < 300 || cibil > 900) {
+        setError("CIBIL credit score must be between 300 and 900.");
         return false;
       }
     } else if (step === 3) {
@@ -176,6 +209,11 @@ export const ApplyLoan = () => {
         existing_loan: formData.existingLoan,
         existing_loan_amount: parseFloat(formData.existingLoanAmount) || 0.0,
         monthly_emi: parseFloat(formData.monthlyEmi) || 0.0,
+        pan_number: formData.panNumber.toUpperCase(),
+        cibil_score: parseInt(formData.cibilScore) || 600,
+        no_of_dependents: parseInt(formData.noOfDependents) || 0,
+        education: formData.education,
+        self_employed: formData.selfEmployed,
         employment: {
           company_name: formData.companyName,
           job_title: formData.jobTitle,
@@ -193,6 +231,10 @@ export const ApplyLoan = () => {
           market_rate_sqft: formData.assetType !== "Gold" ? parseFloat(formData.marketRateSqft) : null,
           total_property_value: formData.assetType !== "Gold" ? parseFloat(formData.totalPropertyValue) : null,
           property_description: formData.assetType !== "Gold" ? formData.propertyDescription : null,
+          residential_assets_value: parseFloat(formData.residentialAssetsValue) || 0.0,
+          commercial_assets_value: parseFloat(formData.commercialAssetsValue) || 0.0,
+          luxury_assets_value: parseFloat(formData.luxuryAssetsValue) || 0.0,
+          bank_asset_value: parseFloat(formData.bankAssetValue) || 0.0,
         },
       };
 
@@ -360,14 +402,76 @@ export const ApplyLoan = () => {
                   />
                 </div>
               </div>
+
+              <div className="form-group" style={{ marginTop: "1rem" }}>
+                <label>PAN Card Number (Permanent Account Number)</label>
+                <input
+                  type="text"
+                  name="panNumber"
+                  className="form-control"
+                  value={formData.panNumber}
+                  onChange={handleChange}
+                  placeholder="e.g. ABCDE1234F"
+                  style={{ textTransform: "uppercase" }}
+                  required
+                />
+              </div>
             </div>
           )}
 
           {/* STEP 2: EMPLOYMENT DETAILS */}
           {step === 2 && (
             <div>
-              <h3 className="detail-section-title">Step 2: Current Employment & Income</h3>
-              <div className="form-group">
+              <h3 className="detail-section-title">Step 2: Profile, Employment & Income</h3>
+              
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Education Status</label>
+                  <select name="education" className="form-control" value={formData.education} onChange={handleChange}>
+                    <option value="Graduate">Graduate</option>
+                    <option value="Not Graduate">Not Graduate</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Self Employed?</label>
+                  <select name="selfEmployed" className="form-control" value={formData.selfEmployed} onChange={handleChange}>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>CIBIL Credit Score (300 - 900)</label>
+                  <input
+                    type="number"
+                    name="cibilScore"
+                    className="form-control"
+                    placeholder="e.g. 720"
+                    value={formData.cibilScore}
+                    onChange={handleChange}
+                    min="300"
+                    max="900"
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Number of Dependents</label>
+                  <input
+                    type="number"
+                    name="noOfDependents"
+                    className="form-control"
+                    placeholder="e.g. 2"
+                    value={formData.noOfDependents}
+                    onChange={handleChange}
+                    min="0"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ borderTop: "1px solid var(--border-color)", paddingTop: "1.5rem", marginTop: "1rem" }}>
                 <label>Company / Employer Name</label>
                 <input
                   type="text"
@@ -685,6 +789,64 @@ export const ApplyLoan = () => {
                   </div>
                 </div>
               )}
+
+              {/* Asset Net-Worth Breakdown */}
+              <div style={{ marginTop: "2.5rem", borderTop: "1px solid var(--border-color)", paddingTop: "1.5rem" }}>
+                <h4 style={{ fontSize: "1.05rem", marginBottom: "0.5rem", color: "var(--text-bright)" }}>
+                  General Asset Valuation (Required for Credit Scoring Model)
+                </h4>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "1.2rem" }}>
+                  Provide estimates of your holdings across these standard categories. <em>The system will auto-fill matching collateral values.</em>
+                </p>
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Residential Assets Value (₹)</label>
+                    <input
+                      type="number"
+                      name="residentialAssetsValue"
+                      className="form-control"
+                      value={formData.residentialAssetsValue}
+                      onChange={handleChange}
+                      placeholder="e.g. 2000000"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Commercial Assets Value (₹)</label>
+                    <input
+                      type="number"
+                      name="commercialAssetsValue"
+                      className="form-control"
+                      value={formData.commercialAssetsValue}
+                      onChange={handleChange}
+                      placeholder="e.g. 1500000"
+                    />
+                  </div>
+                </div>
+                <div className="form-grid" style={{ marginTop: "1rem" }}>
+                  <div className="form-group">
+                    <label>Luxury Assets Value (₹) (incl. Vehicles, Gold, etc.)</label>
+                    <input
+                      type="number"
+                      name="luxuryAssetsValue"
+                      className="form-control"
+                      value={formData.luxuryAssetsValue}
+                      onChange={handleChange}
+                      placeholder="e.g. 500000"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Bank/Liquid Asset Value (₹) (Balances, Deposits)</label>
+                    <input
+                      type="number"
+                      name="bankAssetValue"
+                      className="form-control"
+                      value={formData.bankAssetValue}
+                      onChange={handleChange}
+                      placeholder="e.g. 300000"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -693,7 +855,7 @@ export const ApplyLoan = () => {
             <div>
               <h3 className="detail-section-title">Step 5: Upload Supporting Documents</h3>
               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "1.5rem" }}>
-                Files must be in <strong>PDF, PNG, or JPG</strong> formats. All items except property deeds are mandatory.
+                Files must be in <strong>PDF</strong> format only. All items except property deeds are mandatory.
               </p>
 
               {/* Aadhaar Card */}
@@ -709,14 +871,14 @@ export const ApplyLoan = () => {
                     {files.aadhaarCard ? (
                       <strong style={{ color: "var(--success)" }}>Selected: {files.aadhaarCard.name}</strong>
                     ) : (
-                      "Click or Drag file here to upload Aadhaar"
+                      "Click or Drag file here to upload Aadhaar (PDF Only)"
                     )}
                   </div>
                   <input
                     type="file"
                     className="file-upload-input"
                     onChange={(e) => handleFileChange(e, "aadhaarCard")}
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf"
                     required
                   />
                 </div>
@@ -736,14 +898,14 @@ export const ApplyLoan = () => {
                     {files.panCard ? (
                       <strong style={{ color: "var(--success)" }}>Selected: {files.panCard.name}</strong>
                     ) : (
-                      "Click or Drag file here to upload PAN Card"
+                      "Click or Drag file here to upload PAN Card (PDF Only)"
                     )}
                   </div>
                   <input
                     type="file"
                     className="file-upload-input"
                     onChange={(e) => handleFileChange(e, "panCard")}
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf"
                     required
                   />
                 </div>
@@ -761,14 +923,14 @@ export const ApplyLoan = () => {
                     {files.salarySlip ? (
                       <strong style={{ color: "var(--success)" }}>Selected: {files.salarySlip.name}</strong>
                     ) : (
-                      "Click or Drag file here to upload Salary Slip"
+                      "Click or Drag file here to upload Salary Slip (PDF Only)"
                     )}
                   </div>
                   <input
                     type="file"
                     className="file-upload-input"
                     onChange={(e) => handleFileChange(e, "salarySlip")}
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf"
                     required
                   />
                 </div>
@@ -785,14 +947,14 @@ export const ApplyLoan = () => {
                     {files.bankStatement ? (
                       <strong style={{ color: "var(--success)" }}>Selected: {files.bankStatement.name}</strong>
                     ) : (
-                      "Click or Drag file here to upload Bank Statement"
+                      "Click or Drag file here to upload Bank Statement (PDF Only)"
                     )}
                   </div>
                   <input
                     type="file"
                     className="file-upload-input"
                     onChange={(e) => handleFileChange(e, "bankStatement")}
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf"
                     required
                   />
                 </div>
@@ -811,14 +973,14 @@ export const ApplyLoan = () => {
                       {files.propertyDoc ? (
                         <strong style={{ color: "var(--success)" }}>Selected: {files.propertyDoc.name}</strong>
                       ) : (
-                        "Click or Drag file here to upload Property deeds"
+                        "Click or Drag file here to upload Property deeds (PDF Only)"
                       )}
                     </div>
                     <input
                       type="file"
                       className="file-upload-input"
                       onChange={(e) => handleFileChange(e, "propertyDoc")}
-                      accept=".pdf,.png,.jpg,.jpeg"
+                      accept=".pdf"
                     />
                   </div>
                 </div>

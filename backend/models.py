@@ -43,6 +43,20 @@ class LoanApplication(Base):
     existing_loan_amount = Column(Numeric(precision=15, scale=2), default=0.0)
     monthly_emi = Column(Numeric(precision=15, scale=2), default=0.0)
 
+    # Added fields for ML model and OCR matching
+    pan_number = Column(String, nullable=True)
+    cibil_score = Column(Integer, nullable=True)
+    no_of_dependents = Column(Integer, nullable=True)
+    education = Column(String, nullable=True)  # "Graduate" or "Not Graduate"
+    self_employed = Column(String, nullable=True)  # "Yes" or "No"
+
+    # ML Prediction Columns
+    predicted_status = Column(String, nullable=True)  # "Approved" or "Rejected"
+    predicted_prob_approved = Column(Numeric(precision=5, scale=2), nullable=True)
+    predicted_prob_rejected = Column(Numeric(precision=5, scale=2), nullable=True)
+    predicted_max_amount = Column(Numeric(precision=15, scale=2), nullable=True)
+    weak_factors = Column(Text, nullable=True)
+
     status = Column(String, default="Submitted")  # Submitted, Documents Under Review, Asset Verification, Under Review, Approved, Rejected
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
@@ -90,6 +104,12 @@ class AssetDetails(Base):
 
     estimated_value = Column(Numeric(precision=15, scale=2), nullable=False)  # Applicable to all collateral types
 
+    # Specific Asset Values for ML inputs
+    residential_assets_value = Column(Numeric(precision=15, scale=2), nullable=True, default=0.0)
+    commercial_assets_value = Column(Numeric(precision=15, scale=2), nullable=True, default=0.0)
+    luxury_assets_value = Column(Numeric(precision=15, scale=2), nullable=True, default=0.0)
+    bank_asset_value = Column(Numeric(precision=15, scale=2), nullable=True, default=0.0)
+
     application = relationship("LoanApplication", back_populates="asset_details")
 
 class Document(Base):
@@ -107,6 +127,10 @@ class Document(Base):
     is_verified = Column(Boolean, nullable=True)  # True = valid, False = invalid, None = pending
     verified_at = Column(DateTime, nullable=True)
     remarks = Column(Text, nullable=True)
+
+    # OCR Matching
+    ocr_status = Column(String, default="Pending", nullable=True)  # Match, Mismatch, Pending, Failed, Not Applicable
+    ocr_details = Column(Text, nullable=True)
 
     application = relationship("LoanApplication", back_populates="documents")
 

@@ -63,6 +63,10 @@ class AssetDetailsCreate(BaseModel):
     market_rate_sqft: Optional[Decimal] = None
     total_property_value: Optional[Decimal] = None
     property_description: Optional[str] = None
+    residential_assets_value: Optional[Decimal] = Decimal(0.0)
+    commercial_assets_value: Optional[Decimal] = Decimal(0.0)
+    luxury_assets_value: Optional[Decimal] = Decimal(0.0)
+    bank_asset_value: Optional[Decimal] = Decimal(0.0)
 
 class AssetDetailsOut(BaseModel):
     id: int
@@ -76,6 +80,10 @@ class AssetDetailsOut(BaseModel):
     market_rate_sqft: Optional[Decimal] = None
     total_property_value: Optional[Decimal] = None
     property_description: Optional[str] = None
+    residential_assets_value: Optional[Decimal] = None
+    commercial_assets_value: Optional[Decimal] = None
+    luxury_assets_value: Optional[Decimal] = None
+    bank_asset_value: Optional[Decimal] = None
 
     class Config:
         from_attributes = True
@@ -90,6 +98,8 @@ class DocumentOut(BaseModel):
     is_verified: Optional[bool] = None
     verified_at: Optional[datetime] = None
     remarks: Optional[str] = None
+    ocr_status: Optional[str] = None
+    ocr_details: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -142,6 +152,13 @@ class LoanApplicationCreate(BaseModel):
     existing_loan_amount: Optional[Decimal] = Decimal(0.0)
     monthly_emi: Optional[Decimal] = Decimal(0.0)
 
+    # ML Fields
+    pan_number: Optional[str] = None
+    cibil_score: Optional[int] = None
+    no_of_dependents: Optional[int] = None
+    education: Optional[str] = None
+    self_employed: Optional[str] = None
+
     # Sub forms
     employment: EmploymentDetailsCreate
     asset: AssetDetailsCreate
@@ -156,6 +173,18 @@ class LoanApplicationOut(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+    
+    pan_number: Optional[str] = None
+    cibil_score: Optional[int] = None
+    no_of_dependents: Optional[int] = None
+    education: Optional[str] = None
+    self_employed: Optional[str] = None
+
+    predicted_status: Optional[str] = None
+    predicted_prob_approved: Optional[Decimal] = None
+    predicted_prob_rejected: Optional[Decimal] = None
+    predicted_max_amount: Optional[Decimal] = None
+    weak_factors: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -179,6 +208,18 @@ class LoanApplicationDetailOut(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+    pan_number: Optional[str] = None
+    cibil_score: Optional[int] = None
+    no_of_dependents: Optional[int] = None
+    education: Optional[str] = None
+    self_employed: Optional[str] = None
+
+    predicted_status: Optional[str] = None
+    predicted_prob_approved: Optional[Decimal] = None
+    predicted_prob_rejected: Optional[Decimal] = None
+    predicted_max_amount: Optional[Decimal] = None
+    weak_factors: Optional[str] = None
     
     employment_details: Optional[EmploymentDetailsOut] = None
     asset_details: Optional[AssetDetailsOut] = None

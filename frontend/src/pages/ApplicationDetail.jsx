@@ -295,6 +295,12 @@ export const ApplicationDetail = () => {
             <span className="detail-item-label">Gender</span>
             <span className="detail-item-value">{app.gender}</span>
           </div>
+          {app.pan_number && (
+            <div className="detail-item">
+              <span className="detail-item-label">PAN Number</span>
+              <span className="detail-item-value" style={{ textTransform: "uppercase", fontWeight: "bold", color: "var(--text-bright)" }}>{app.pan_number}</span>
+            </div>
+          )}
           <div className="detail-item">
             <span className="detail-item-label">Mobile Number</span>
             <span className="detail-item-value">{app.mobile}</span>
@@ -316,6 +322,24 @@ export const ApplicationDetail = () => {
           <h3 className="detail-section-title">Employment & Income</h3>
           {app.employment_details ? (
             <>
+              <div className="detail-item">
+                <span className="detail-item-label">Education Status</span>
+                <span className="detail-item-value">{app.education || "N/A"}</span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-item-label">Self Employed?</span>
+                <span className="detail-item-value">{app.self_employed || "N/A"}</span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-item-label">CIBIL Credit Score</span>
+                <span className="detail-item-value" style={{ fontWeight: "bold", color: app.cibil_score >= 700 ? "var(--success)" : app.cibil_score >= 600 ? "var(--warning)" : "var(--danger)" }}>
+                  {app.cibil_score || "N/A"}
+                </span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-item-label">Dependents Count</span>
+                <span className="detail-item-value">{app.no_of_dependents !== null ? app.no_of_dependents : "N/A"}</span>
+              </div>
               <div className="detail-item">
                 <span className="detail-item-label">Employer Name</span>
                 <span className="detail-item-value">{app.employment_details.company_name}</span>
@@ -556,6 +580,31 @@ export const ApplicationDetail = () => {
                         <strong>Remarks:</strong> {doc.remarks}
                       </span>
                     )}
+
+                    {/* OCR verification match output */}
+                    {doc.ocr_status && (
+                      <div style={{ marginTop: "8px", borderTop: "1px dashed var(--border-color)", paddingTop: "6px" }}>
+                        <span style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--text-muted)", display: "block" }}>
+                          OCR Match Check:
+                        </span>
+                        <span 
+                          style={{ 
+                            fontSize: "0.82rem", 
+                            fontWeight: "700", 
+                            color: doc.ocr_status === "Match" ? "var(--success)" : doc.ocr_status === "Mismatch" ? "var(--danger)" : "var(--text-bright)",
+                            display: "inline-block",
+                            marginTop: "2px"
+                          }}
+                        >
+                          {doc.ocr_status === "Match" ? "✓ MATCH" : doc.ocr_status === "Mismatch" ? "⚠ MISMATCH" : doc.ocr_status}
+                        </span>
+                        {doc.ocr_details && (
+                          <p style={{ margin: "2px 0 0 0", fontSize: "0.78rem", color: "var(--text-muted)", fontStyle: "italic", lineHeight: "1.2" }}>
+                            {doc.ocr_details}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -599,6 +648,96 @@ export const ApplicationDetail = () => {
           </div>
         )}
       </div>
+
+      {/* AI CREDIT DECISION MODEL PREDICTIONS (ADMIN ONLY) */}
+      {user?.role === "admin" && app.predicted_status && (
+        <div className="card" style={{ marginBottom: "2rem", border: "1px solid var(--info)", background: "rgba(14, 165, 233, 0.02)" }}>
+          <h3 className="detail-section-title" style={{ color: "var(--info)", borderBottom: "1px solid var(--info)" }}>
+            AI Credit Risk & Prediction Analysis (Random Forest Model)
+          </h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "2rem", marginTop: "1rem" }}>
+            
+            {/* Classification Prediction */}
+            <div>
+              <h4 style={{ margin: "0 0 10px 0", fontSize: "1rem", color: "var(--text-bright)" }}>AI Decision Recommendation</h4>
+              <div 
+                style={{ 
+                  display: "inline-block", 
+                  padding: "0.5rem 1rem", 
+                  borderRadius: "var(--border-radius-sm)", 
+                  fontWeight: "bold",
+                  fontSize: "1.1rem",
+                  background: app.predicted_status === "Approved" ? "rgba(16, 185, 129, 0.15)" : "rgba(239, 68, 68, 0.15)",
+                  color: app.predicted_status === "Approved" ? "var(--success)" : "var(--danger)",
+                  border: app.predicted_status === "Approved" ? "1px solid var(--success)" : "1px solid var(--danger)",
+                  marginBottom: "1rem"
+                }}
+              >
+                {app.predicted_status === "Approved" ? "RECOMMENDED FOR APPROVAL" : "RECOMMENDED FOR REJECTION"}
+              </div>
+              
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "4px" }}>
+                    <span>Approval Confidence:</span>
+                    <strong>{app.predicted_prob_approved}%</strong>
+                  </div>
+                  <div style={{ background: "rgba(255,255,255,0.05)", height: "8px", borderRadius: "4px", overflow: "hidden" }}>
+                    <div style={{ background: "var(--success)", height: "100%", width: `${app.predicted_prob_approved}%` }}></div>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginBottom: "4px" }}>
+                    <span>Risk/Rejection Probability:</span>
+                    <strong>{app.predicted_prob_rejected}%</strong>
+                  </div>
+                  <div style={{ background: "rgba(255,255,255,0.05)", height: "8px", borderRadius: "4px", overflow: "hidden" }}>
+                    <div style={{ background: "var(--danger)", height: "100%", width: `${app.predicted_prob_rejected}%` }}></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Regression Prediction */}
+            <div>
+              <h4 style={{ margin: "0 0 10px 0", fontSize: "1rem", color: "var(--text-bright)" }}>AI Approved Amount Limit</h4>
+              <div style={{ fontSize: "1.8rem", fontWeight: "800", color: "var(--text-bright)", margin: "5px 0" }}>
+                {formatCurrency(app.predicted_max_amount)}
+              </div>
+              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", margin: "0 0 10px 0", lineHeight: "1.4" }}>
+                This represents the maximum loan principal this applicant is eligible for based on their income, assets, and credit profile history.
+              </p>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                Requested Amount: <strong style={{ color: "var(--text-bright)" }}>{formatCurrency(app.requested_amount)}</strong>
+                {parseFloat(app.requested_amount) <= parseFloat(app.predicted_max_amount) ? (
+                  <span style={{ color: "var(--success)", display: "block", marginTop: "4px", fontWeight: "600" }}>
+                    ✓ Requested amount is within the AI limit.
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--danger)", display: "block", marginTop: "4px", fontWeight: "600" }}>
+                    ⚠ Requested amount exceeds AI limit by {formatCurrency(parseFloat(app.requested_amount) - parseFloat(app.predicted_max_amount))}.
+                  </span>
+                )}
+              </div>
+            </div>
+            
+            {/* Risk factors list */}
+            <div style={{ gridColumn: "1 / -1", borderTop: "1px solid var(--border-color)", paddingTop: "1rem" }}>
+              <h4 style={{ margin: "0 0 8px 0", fontSize: "0.95rem", color: "var(--text-bright)" }}>Key Risk & Weakness Factors:</h4>
+              <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.88rem", color: "var(--text-muted)" }}>
+                {app.weak_factors ? app.weak_factors.split(";").map((factor, i) => (
+                  <li key={i} style={{ marginBottom: "4px", color: factor.trim().startsWith("None") ? "var(--success)" : "var(--danger)" }}>
+                    {factor.trim()}
+                  </li>
+                )) : (
+                  <li>No analysis generated. Try re-training the model.</li>
+                )}
+              </ul>
+            </div>
+
+          </div>
+        </div>
+      )}
 
       {/* ADMIN FINAL APPROVAL WORKFLOW SECTION */}
       {user?.role === "admin" && (

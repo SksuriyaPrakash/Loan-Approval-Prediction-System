@@ -10,6 +10,8 @@ from backend.models import User, LoanApplication, EmploymentDetails, AssetDetail
 from backend.schemas import LoanApplicationCreate, LoanApplicationOut, LoanApplicationDetailOut
 from backend.auth import get_current_user
 from backend.config import settings
+from backend.services.ml_service import predict_loan_application
+from backend.services.ocr_service import run_ocr_verification
 
 router = APIRouter(prefix="/api/applications", tags=["Applications"])
 
@@ -67,6 +69,11 @@ def submit_application(
         existing_loan=app_data.existing_loan,
         existing_loan_amount=app_data.existing_loan_amount,
         monthly_emi=app_data.monthly_emi,
+        pan_number=app_data.pan_number,
+        cibil_score=app_data.cibil_score,
+        no_of_dependents=app_data.no_of_dependents,
+        education=app_data.education,
+        self_employed=app_data.self_employed,
         status="Submitted"
     )
     db.add(db_app)
@@ -95,9 +102,52 @@ def submit_application(
         area_sqft=app_data.asset.area_sqft,
         market_rate_sqft=app_data.asset.market_rate_sqft,
         total_property_value=app_data.asset.total_property_value,
-        property_description=app_data.asset.property_description
+        property_description=app_data.asset.property_description,
+        residential_assets_value=app_data.asset.residential_assets_value,
+        commercial_assets_value=app_data.asset.commercial_assets_value,
+        luxury_assets_value=app_data.asset.luxury_assets_value,
+        bank_asset_value=app_data.asset.bank_asset_value
     )
     db.add(db_asset)
+
+    # Run ML Model Prediction on Submit
+    try:
+        res_val = float(app_data.asset.residential_assets_value or 0.0)
+        comm_val = float(app_data.asset.commercial_assets_value or 0.0)
+        lux_val = float(app_data.asset.luxury_assets_value or 0.0)
+        bank_val = float(app_data.asset.bank_asset_value or 0.0)
+        
+        if res_val == 0.0 and comm_val == 0.0 and lux_val == 0.0 and bank_val == 0.0:
+            est_val = float(app_data.asset.estimated_value or 0.0)
+            if app_data.asset.asset_type == "House":
+                res_val = est_val
+            elif app_data.asset.asset_type == "Land":
+                comm_val = est_val
+            elif app_data.asset.asset_type == "Gold":
+                bank_val = est_val
+
+        pred_res = predict_loan_application(
+            no_of_dependents=app_data.no_of_dependents or 0,
+            education=app_data.education or "Not Graduate",
+            self_employed=app_data.self_employed or "No",
+            monthly_salary=float(app_data.employment.monthly_salary or 0.0),
+            requested_amount=float(app_data.requested_amount or 0.0),
+            tenure_years=app_data.tenure_years or 1,
+            cibil_score=app_data.cibil_score or 600,
+            res_assets=res_val,
+            comm_assets=comm_val,
+            lux_assets=lux_val,
+            bank_assets=bank_val
+        )
+        
+        if "error" not in pred_res:
+            db_app.predicted_status = pred_res["predicted_status"]
+            db_app.predicted_prob_approved = pred_res["prob_approved"]
+            db_app.predicted_prob_rejected = pred_res["prob_rejected"]
+            db_app.predicted_max_amount = pred_res["recommended_max_amount"]
+            db_app.weak_factors = pred_res["weak_factors"]
+    except Exception as ml_err:
+        print(f"Error running model prediction on submit: {ml_err}")
 
     # 4. Timeline entry
     db_timeline = ApplicationTimeline(
@@ -158,8 +208,8 @@ def upload_document(
     # Extension validation
     filename = file.filename
     ext = filename.split(".")[-1].lower() if "." in filename else ""
-    if ext not in ["pdf", "jpg", "png", "jpeg"]:
-        raise HTTPException(status_code=400, detail="Allowed file types are PDF, JPG, JPEG, and PNG only")
+    if ext != "pdf":
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed")
 
     # Create upload directory if it doesn't exist
     upload_path = settings.UPLOAD_DIR
@@ -185,6 +235,41 @@ def upload_document(
         file_type=ext
     )
     db.add(db_doc)
+
+    # Run OCR verification
+    if doc_type in ["PAN Card", "Salary Slip"]:
+        try:
+            expected_pan = app.pan_number or ""
+            expected_salary = float(app.employment_details.monthly_salary) if app.employment_details else 0.0
+            full_file_path = os.path.join(settings.UPLOAD_DIR, unique_filename)
+            
+            ocr_status, ocr_details = run_ocr_verification(
+                file_path=full_file_path,
+                doc_type=doc_type,
+                expected_pan=expected_pan,
+                expected_salary=expected_salary
+            )
+            
+            db_doc.ocr_status = ocr_status
+            db_doc.ocr_details = ocr_details
+            
+            if ocr_status == "Mismatch":
+                db_mismatch_timeline = ApplicationTimeline(
+                    application_id=app_id,
+                    status=app.status,
+                    description=f"OCR Verification Warning: {doc_type} mismatch. {ocr_details}"
+                )
+                db.add(db_mismatch_timeline)
+                
+                db_mismatch_notification = Notification(
+                    user_id=current_user.id,
+                    message=f"Warning: OCR verification check for '{doc_type}' indicates a mismatch: {ocr_details}."
+                )
+                db.add(db_mismatch_notification)
+        except Exception as ocr_err:
+            print(f"Error running OCR check: {ocr_err}")
+            db_doc.ocr_status = "Failed"
+            db_doc.ocr_details = f"OCR execution failed: {str(ocr_err)}"
 
     # Create timeline entry
     db_timeline = ApplicationTimeline(

@@ -1,5 +1,7 @@
 import datetime
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+import os
+import shutil
+from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Optional
@@ -7,6 +9,7 @@ from backend.database import get_db
 from backend.models import User, LoanApplication, Document, Notification, ApplicationTimeline, AdminRemark
 from backend.schemas import DashboardStats, LoanApplicationOut, DocumentVerify, AdminRemarkCreate
 from backend.auth import get_current_admin
+from backend.config import settings
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Actions"], dependencies=[Depends(get_current_admin)])
 
@@ -217,3 +220,105 @@ def update_application_status(
 
     db.commit()
     return {"message": f"Application status updated to {status_val} successfully."}
+
+@router.post("/ml/upload-dataset")
+def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    # Verify file is CSV
+    if not file.filename.endswith('.csv'):
+        raise HTTPException(status_code=400, detail="Only CSV files are allowed")
+    
+    # Save the file temporarily
+    temp_dir = os.path.join(settings.UPLOAD_DIR, "temp_datasets")
+    os.makedirs(temp_dir, exist_ok=True)
+    temp_path = os.path.join(temp_dir, file.filename)
+    
+    try:
+        with open(temp_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+            
+        # Parse statistics from CSV using pandas
+        import pandas as pd
+        df = pd.read_csv(temp_path)
+        df.columns = df.columns.str.strip()
+        for col in df.select_dtypes(include=['object']).columns:
+            df[col] = df[col].str.strip()
+            
+        total_records = len(df)
+        approved_count = int(df['loan_status'].map(lambda x: 1 if str(x).strip() == 'Approved' else 0).sum())
+        rejected_count = total_records - approved_count
+        
+        avg_cibil = float(df['cibil_score'].mean()) if 'cibil_score' in df.columns else 0.0
+        avg_income = float(df['income_annum'].mean()) if 'income_annum' in df.columns else 0.0
+        
+        # Save dataset to models folder
+        from backend.services.ml_service import MODEL_DIR
+        os.makedirs(MODEL_DIR, exist_ok=True)
+        dataset_dest = os.path.join(MODEL_DIR, "training_dataset.csv")
+        shutil.copyfile(temp_path, dataset_dest)
+        
+        return {
+            "total_records": total_records,
+            "approved_count": approved_count,
+            "rejected_count": rejected_count,
+            "approved_percentage": round((approved_count / total_records) * 100, 2) if total_records > 0 else 0,
+            "rejected_percentage": round((rejected_count / total_records) * 100, 2) if total_records > 0 else 0,
+            "avg_cibil": round(avg_cibil, 2),
+            "avg_income": round(avg_income, 2),
+            "file_name": file.filename
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to parse CSV: {str(e)}")
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+@router.post("/ml/train")
+def train_model():
+    model_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ml_models")
+    dataset_dest = os.path.join(model_dir, "training_dataset.csv")
+    
+    # Fallback to default user dataset if admin has not uploaded a custom one yet
+    if not os.path.exists(dataset_dest):
+        from backend.services.ml_service import DEFAULT_DATASET_PATH
+        if os.path.exists(DEFAULT_DATASET_PATH):
+            dataset_dest = DEFAULT_DATASET_PATH
+        else:
+            raise HTTPException(status_code=400, detail="No dataset uploaded and default dataset not found. Please upload a dataset first.")
+            
+    try:
+        from backend.services.ml_service import train_model_pipeline
+        metrics = train_model_pipeline(dataset_dest)
+        return metrics
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to train ML models: {str(e)}")
+
+@router.get("/ml/status")
+def get_ml_status():
+    model_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ml_models")
+    dataset_dest = os.path.join(model_dir, "training_dataset.csv")
+    has_uploaded = os.path.exists(dataset_dest)
+    
+    from backend.services.ml_service import get_model_status
+    status_info = get_model_status()
+    status_info["has_custom_dataset"] = has_uploaded
+    
+    # Try to load feature importances if trained
+    if status_info.get("trained"):
+        try:
+            import pickle
+            from backend.services.ml_service import CLASSIFIER_PATH
+            with open(CLASSIFIER_PATH, "rb") as f:
+                clf = pickle.load(f)
+            feature_cols = [
+                'no_of_dependents', 'education_encoded', 'self_employed_encoded',
+                'income_annum', 'loan_amount', 'loan_term', 'cibil_score',
+                'residential_assets_value', 'commercial_assets_value',
+                'luxury_assets_value', 'bank_asset_value'
+            ]
+            importances = clf.feature_importances_
+            feature_importances = {feature_cols[i]: float(importances[i]) for i in range(len(feature_cols))}
+            status_info["feature_importances"] = feature_importances
+        except Exception:
+            pass
+            
+    return status_info
