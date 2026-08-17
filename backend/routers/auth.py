@@ -57,3 +57,49 @@ def login(login_data: UserLogin, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
     return current_user
+
+from pydantic import BaseModel, EmailStr, Field
+
+class UserProfileUpdate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+    mobile: str = Field(..., min_length=10, max_length=15)
+
+class PasswordUpdate(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=6)
+
+@router.put("/profile", response_model=UserOut)
+def update_profile(
+    profile_data: UserProfileUpdate, 
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    if profile_data.email.lower() != current_user.email.lower():
+        existing = db.query(User).filter(User.email == profile_data.email).first()
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email address already in use by another user"
+            )
+    current_user.name = profile_data.name
+    current_user.email = profile_data.email
+    current_user.mobile = profile_data.mobile
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+@router.put("/change-password")
+def change_password(
+    pass_data: PasswordUpdate, 
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    if not verify_password(pass_data.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Incorrect current password"
+        )
+    current_user.password_hash = get_password_hash(pass_data.new_password)
+    db.commit()
+    return {"detail": "Password updated successfully"}

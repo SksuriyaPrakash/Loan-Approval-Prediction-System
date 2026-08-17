@@ -2,6 +2,7 @@ import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { Sidebar } from "./components/Sidebar";
+import { DashboardHeader } from "./components/DashboardHeader";
 
 // Pages
 import { Login } from "./pages/Login";
@@ -13,6 +14,8 @@ import { Notifications } from "./pages/Notifications";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { AdminApplications } from "./pages/AdminApplications";
 import { Home } from "./pages/Home";
+import { Profile } from "./pages/Profile";
+import { ChangePassword } from "./pages/ChangePassword";
 
 // Route Guard for Authenticated Users
 const PrivateRoute = ({ children, allowedRoles }) => {
@@ -40,12 +43,19 @@ const PrivateRoute = ({ children, allowedRoles }) => {
 
 // Layout with Sidebar
 const DashboardLayout = () => {
+  React.useEffect(() => {
+    document.documentElement.setAttribute("data-theme", "light");
+  }, []);
+
   return (
-    <div className="app-container">
-      <Sidebar />
-      <main className="main-content">
-        <Outlet />
-      </main>
+    <div className="dashboard-root">
+      <DashboardHeader />
+      <div className="app-container">
+        <Sidebar />
+        <main className="main-content">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 };
@@ -88,6 +98,22 @@ function AppRoutes() {
           element={
             <PrivateRoute allowedRoles={["user"]}>
               <Dashboard />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <PrivateRoute allowedRoles={["user", "admin"]}>
+              <Profile />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/change-password"
+          element={
+            <PrivateRoute allowedRoles={["user", "admin"]}>
+              <ChangePassword />
             </PrivateRoute>
           }
         />
